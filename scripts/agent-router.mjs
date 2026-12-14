@@ -36,7 +36,9 @@ export function advise(claudeCache, codexCache, nowMs) {
   const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}. `
     + `Delegate small work to ${small}, smallest to ${smallest}. Advisory.`;
   return [small, smallest].includes('gpt-6-luna')
-    ? `${line} Run luna with: codex exec -m gpt-6-luna -C <dir> "<task>".`
+    ? `${line} Run luna as a T3 child thread: mcp__t3-code__delegate_task with target `
+      + `{"providerInstanceId":"codex","model":"gpt-6-luna"}. Only if that tool is unavailable: `
+      + `codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" </dev/null`
     : line;
 }
 

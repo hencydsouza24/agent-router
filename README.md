@@ -4,6 +4,8 @@ Suggests whether Claude or Codex should take small tasks, based on T3 usage. Adv
 
 Each prompt gets one line with both headroom scores and which model to delegate to. Silent if T3 data is missing or over 30 minutes old.
 
+Luna work runs as a T3 child thread (`delegate_task`); outside T3 it falls back to `codex exec`.
+
 Test: `node --test scripts/agent-router.test.mjs`
 
 - [Design](docs/design.md)

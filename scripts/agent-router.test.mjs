@@ -24,6 +24,12 @@ test('under 10% left is 0', () => {
 test('scoped windows ignored', () => assert.equal(score(limits(win('seven_day_fable', 99, 150)), NOW), null));
 test('no data is null', () => { assert.equal(score(undefined, NOW), null); assert.equal(score(limits(), NOW), null); });
 test('codex picked when clearly ahead', () => assert.match(advise(cache(50), cache(40), NOW), /small work to gpt-6-luna.*codex exec -m gpt-6-luna/));
+test('luna goes to a T3 child thread, codex exec only as fallback', () => {
+  const line = advise(cache(50), cache(40), NOW);
+  assert.match(line, /mcp__t3-code__delegate_task.*"providerInstanceId":"codex","model":"gpt-6-luna"/);
+  assert.match(line, /codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" <\/dev\/null/);
+  assert.doesNotMatch(advise(cache(40), cache(50), NOW), /delegate_task|codex exec/);
+});
 test('near tie goes to sonnet', () => assert.match(advise(cache(50), cache(46), NOW), /small work to claude-sonnet-5-5/));
 test('claude out: smallest to luna', () => assert.match(advise(cache(95), cache(40), NOW), /smallest to gpt-6-luna/));
 test('both out', () => assert.match(advise(cache(95), cache(95), NOW), /both under 10%/));

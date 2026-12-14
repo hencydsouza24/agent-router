@@ -1,6 +1,6 @@
 {
   "name": "agent-router",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Suggests whether Claude or Codex should take small tasks, based on T3 usage.",
   "author": {
     "name": "Hency"

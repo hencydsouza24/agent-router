@@ -29,7 +29,8 @@ Missing file or checkedAt older than 30 min: print nothing. Any error: exit 0, p
 - Plan/orchestrate: Opus 5.5.
 - Small: Sonnet 5.5 or gpt-6-luna, higher score; within 0.1 -> Sonnet.
 - Smallest: Haiku 5.5; luna if Claude unusable.
-- Codex work: codex exec -m gpt-6-luna.
+- Codex work: in T3, a child thread via mcp__t3-code__delegate_task
+  (target providerInstanceId "codex", model gpt-6-luna). Outside T3: codex exec -m gpt-6-luna -s workspace-write.
 
 ## Check
 Self-check on fake data: reset window, under 10%, stale file, tie.

@@ -22,7 +22,7 @@ export function score(usageLimits, nowMs) {
   return headrooms.length ? Math.min(...headrooms) : null;
 }
 
-export function advise(claudeCache, codexCache, nowMs) {
+export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   const [claude, codex] = [claudeCache, codexCache].map((cache) => {
     const limits = cache?.usageLimits;
     const fresh = nowMs - Date.parse(limits?.checkedAt) <= STALE_MS;
@@ -31,21 +31,31 @@ export function advise(claudeCache, codexCache, nowMs) {
   if (claude === null || codex === null) return null;
   if (claude === 0 && codex === 0) return 'Usage headroom: Claude and Codex both under 10%. Avoid delegating.';
 
-  const small = codex - claude > 0.1 ? 'gpt-6-luna' : 'claude-sonnet-5-5';
-  const smallest = claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5';
+  // A tie keeps work with the provider that is asking.
+  const inCodex = host === 'codex';
+  const small = (inCodex ? claude - codex <= 0.1 : codex - claude > 0.1) ? 'gpt-6-luna' : 'claude-sonnet-5-5';
+  const smallest = inCodex
+    ? (codex === 0 ? 'claude-haiku-5-5' : 'gpt-6-luna')
+    : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5');
   const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}. `
-    + `Delegate small work to ${small}, smallest to ${smallest}. Advisory.`;
-  return [small, smallest].includes('gpt-6-luna')
-    ? `${line} Run luna as a T3 child thread: mcp__t3-code__delegate_task with target `
-      + `{"providerInstanceId":"codex","model":"gpt-6-luna"}. Only if that tool is unavailable: `
-      + `codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" </dev/null`
-    : line;
+    + `Delegate small work to ${small}, smallest to ${smallest}. Advisory. `
+    + 'If you are a delegated child, do the work yourself.';
+
+  // Only work that leaves the asking provider needs instructions.
+  const other = [small, smallest].find((model) => model.startsWith(inCodex ? 'claude-' : 'gpt-'));
+  if (!other) return line;
+  const [provider, fallback] = inCodex
+    ? ['claudeAgent', `claude -p --model ${other} --permission-mode acceptEdits "<task>" </dev/null`]
+    : ['codex', `codex exec -m ${other} -s workspace-write -C <dir> "<task>" </dev/null`];
+  return `${line} Run ${other} as a T3 child thread: mcp__t3-code__delegate_task with target `
+    + `{"providerInstanceId":"${provider}","model":"${other}"}. Only if that tool is unavailable: ${fallback}`;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const read = (name) => JSON.parse(readFileSync(join(homedir(), '.t3/caches', name), 'utf8'));
-    const line = advise(read('claudeAgent.json'), read('codex.json'), Date.now());
+    const line = advise(read('claudeAgent.json'), read('codex.json'), Date.now(),
+      process.argv.includes('--host=codex') ? 'codex' : 'claude');
     if (line) console.log(line);
   } catch {
     // A hook must never break the prompt: no data means no advice.

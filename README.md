@@ -18,6 +18,17 @@ claude plugin marketplace add hencydsouza24/agent-router
 claude plugin install agent-router@agent-router
 ```
 
+## Codex
+
+```sh
+codex plugin marketplace add hencydsouza24/agent-router
+codex plugin add agent-router@agent-router
+```
+
+Then open `codex`, run `/hooks` and trust the agent-router hook; until then it does not run.
+From Codex the advice is mirrored: Claude models run as T3 child threads when Claude has more spare.
+Update with `codex plugin marketplace upgrade`, then `codex plugin add agent-router@agent-router`.
+
 ## Needs
 
 T3 Code with Claude and Codex signed in, Node 22+, Codex CLI.

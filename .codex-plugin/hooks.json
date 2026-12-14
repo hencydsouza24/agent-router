@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/agent-router.mjs\" --host=codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -30,6 +30,18 @@ test('luna goes to a T3 child thread, codex exec only as fallback', () => {
   assert.match(line, /codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" <\/dev\/null/);
   assert.doesNotMatch(advise(cache(40), cache(50), NOW), /delegate_task|codex exec/);
 });
+test('codex host: luna is native unless Claude leads', () => {
+  const own = advise(cache(46), cache(50), NOW, 'codex');
+  assert.match(own, /small work to gpt-6-luna, smallest to gpt-6-luna/);
+  assert.doesNotMatch(own, /delegate_task|claude -p/);
+  const lead = advise(cache(40), cache(50), NOW, 'codex');
+  assert.match(lead, /small work to claude-sonnet-5-5.*"providerInstanceId":"claudeAgent","model":"claude-sonnet-5-5"/);
+  assert.match(lead, /claude -p --model claude-sonnet-5-5 --permission-mode acceptEdits "<task>" <\/dev\/null/);
+});
+test('codex host: codex out sends smallest to haiku', () => assert.match(advise(cache(40), cache(95), NOW, 'codex'), /smallest to claude-haiku-5-5/));
+test('children are told not to re-delegate', () => {
+  for (const host of ['claude', 'codex']) assert.match(advise(cache(40), cache(50), NOW, host), /delegated child, do the work yourself/);
+});
 test('near tie goes to sonnet', () => assert.match(advise(cache(50), cache(46), NOW), /small work to claude-sonnet-5-5/));
 test('claude out: smallest to luna', () => assert.match(advise(cache(95), cache(40), NOW), /smallest to gpt-6-luna/));
 test('both out', () => assert.match(advise(cache(95), cache(95), NOW), /both under 10%/));

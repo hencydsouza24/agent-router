@@ -38,6 +38,17 @@ Source: `packages/contracts/src/orchestratorMcp.ts` in <https://github.com/pingd
 
 Fallback: `codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" </dev/null`.
 
+## Codex host
+
+`--host=codex` mirrors the pick: ties stay on Luna, smallest is Luna unless Codex scores 0, Claude work goes
+through `delegate_task` (`claudeAgent`) or `claude -p`. Every line tells delegated children not to re-delegate,
+to avoid the two providers bouncing work.
+
+Codex reads `.claude-plugin/marketplace.json` and prefers `.codex-plugin/plugin.json`, whose `hooks` field
+replaces `hooks/hooks.json`. Plugin hooks are untrusted until approved in `/hooks`. To inspect what Codex
+loaded without credentials: throwaway `CODEX_HOME`, then the `hooks/list` method of `codex app-server`.
+Not verified: the line reaching a Codex model, and `claude -p` working inside the Codex sandbox.
+
 ## Testing behavior without spending much
 
 - Script alone: point `HOME` at a folder holding fake `.t3/caches/*.json`.

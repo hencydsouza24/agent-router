@@ -50,14 +50,21 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
     + `Delegate small work to ${small}, smallest to ${smallest}. Advisory. `
     + 'If you are a delegated child, do the work yourself.';
 
-  // Only work that leaves the asking provider needs instructions.
+  // T3 threads delegate through child threads, so the line says so for every model.
+  const target = (model) =>
+    `{"providerInstanceId":"${model.startsWith('gpt-') ? 'codex' : 'claudeAgent'}","model":"${model}"}`;
+  const t3 = `${line} In T3, delegate with mcp__t3-code__delegate_task, whichever the provider `
+    + '(pass title and role; isolation "worktree" for parallel code edits; leave mode unset). '
+    + `Targets: small ${target(small)}, smallest ${target(smallest)}. `
+    + 'Use your own subagent tool only for a specialised agent type or when delegate_task is unavailable.';
+
+  // Without T3, only work that leaves the asking provider needs a command.
   const other = [small, smallest].find((model) => model.startsWith(inCodex ? 'claude-' : 'gpt-'));
-  if (!other) return line;
-  const [provider, fallback] = inCodex
-    ? ['claudeAgent', `claude -p --model ${other} --permission-mode acceptEdits "<task>" </dev/null`]
-    : ['codex', `codex exec -m ${other} -s workspace-write -C <dir> "<task>" </dev/null`];
-  return `${line} Run ${other} as a T3 child thread: mcp__t3-code__delegate_task with target `
-    + `{"providerInstanceId":"${provider}","model":"${other}"}. Only if that tool is unavailable: ${fallback}`;
+  if (!other) return t3;
+  const command = inCodex
+    ? `claude -p --model ${other} --permission-mode acceptEdits "<task>" </dev/null`
+    : `codex exec -m ${other} -s workspace-write -C <dir> "<task>" </dev/null`;
+  return `${t3} Without delegate_task, run ${other} with: ${command}`;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

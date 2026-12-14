@@ -32,6 +32,11 @@ Only the default provider instances are read.
 
 ## T3 delegation
 
+The line tells the model to use `delegate_task` for every model, its own provider included. Without that it
+hesitated between its built-in subagent tool and a child thread. This matches how T3 threads already
+delegate: mostly `delegate_task` with `title` and `role`, mode unset; built-in subagents mainly for
+specialised types (reviewer, web fetch).
+
 `mcp__t3-code__delegate_task`: `{ task, target: { providerInstanceId, model }, mode }`. Default mode is
 `async`; completion wakes the parent. Only agents running inside T3 have it, and a hook cannot see which
 tools exist, so the line names the tool and the fallback.

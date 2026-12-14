@@ -18,6 +18,8 @@ That app only draws a pace tick; it has no recommendation logic. The pick is our
 
 `headroom = share of quota left / share of window time left`. 1.00 is on pace, below is burning fast.
 Provider score = its worse window (5-hour or weekly). Under 10% left = 0. Reset window = 1.
+Pace is measured at `usageLimits.checkedAt`, not now: otherwise an unrefreshed reading climbs as the clock moves
+(seen 1.23 → 1.66 over 4 hours). Only "has it reset" uses the current time.
 Model-scoped weekly windows are ignored. Luna wins small work only if Codex leads by more than 0.1.
 Smallest work stays on Haiku unless Claude scores 0.
 
@@ -42,7 +44,9 @@ specialised types (reviewer, web fetch).
 tools exist, so the line names the tool and the fallback.
 Source: `packages/contracts/src/orchestratorMcp.ts` in <https://github.com/pingdotgg/t3code>.
 
-Fallback: `codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" </dev/null`.
+Codex targets carry `options: {"reasoningEffort":"medium"}` (Claude's option id is `effort`).
+
+Fallback: `codex exec -m gpt-6-luna -c model_reasoning_effort=medium -s workspace-write -C <dir> "<task>" </dev/null`.
 
 ## Codex host
 
@@ -73,8 +77,8 @@ These sessions use real quota.
 
 ## Open
 
-- A real T3 child thread has not been observed yet.
-- Old Claude data can overstate Claude headroom. Fetching usage directly was left out (no network calls).
+- Old data no longer drifts, but still misses usage spent since it was read. Fetching usage directly was left out
+  (no network calls).
 - A window with missing or zero `windowDurationMins` is skipped, so the score can look too good.
 - When both scores are under 1.00 there is no "over pace" warning (offered, not requested).
 - It only steers delegated work; orchestration spend on Claude is not moved.

@@ -10,13 +10,15 @@ const STALE_MS = 5 * 60 * 60000;
 const OLD_MIN = 30;
 
 export function score(usageLimits, nowMs) {
+  // Pace is judged when usage was read: judging old usage against a later clock would inflate the score.
+  const readMs = Date.parse(usageLimits?.checkedAt);
   const headrooms = (usageLimits?.windows ?? [])
     .filter((w) => COUNTED.includes(w.id) && Number.isFinite(w.usedPercent))
     .map((w) => {
+      if (Date.parse(w.resetsAt) <= nowMs) return 1; // already reset
       const timeLeft = w.resetsAt
-        ? Math.min(1, (Date.parse(w.resetsAt) - nowMs) / (w.windowDurationMins * 60000))
+        ? Math.min(1, (Date.parse(w.resetsAt) - readMs) / (w.windowDurationMins * 60000))
         : 1;
-      if (timeLeft <= 0) return 1; // already reset
       if (100 - w.usedPercent < 10) return 0;
       return (100 - w.usedPercent) / 100 / timeLeft;
     })
@@ -48,11 +50,15 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
     : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5');
   const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}${age}. `
     + `Delegate small work to ${small}, smallest to ${smallest}. Advisory. `
+    + 'Small: review of a real diff, multi-step live check. Smallest: one-file mechanical fix, narrow lookup, short review. '
+    + 'A provider or model the user names, or a task-specific rule (e.g. security audits on Codex), wins over this line; '
+    + 'this line wins over general defaults. '
     + 'If you are a delegated child, do the work yourself.';
 
   // T3 threads delegate through child threads, so the line says so for every model.
-  const target = (model) =>
-    `{"providerInstanceId":"${model.startsWith('gpt-') ? 'codex' : 'claudeAgent'}","model":"${model}"}`;
+  const target = (model) => JSON.stringify(model.startsWith('gpt-')
+    ? { providerInstanceId: 'codex', model, options: { reasoningEffort: 'medium' } }
+    : { providerInstanceId: 'claudeAgent', model });
   const t3 = `${line} In T3, delegate with mcp__t3-code__delegate_task, whichever the provider `
     + '(pass title and role; isolation "worktree" for parallel code edits; leave mode unset). '
     + `Targets: small ${target(small)}, smallest ${target(smallest)}. `
@@ -63,7 +69,7 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   if (!other) return t3;
   const command = inCodex
     ? `claude -p --model ${other} --permission-mode acceptEdits "<task>" </dev/null`
-    : `codex exec -m ${other} -s workspace-write -C <dir> "<task>" </dev/null`;
+    : `codex exec -m ${other} -c model_reasoning_effort=medium -s workspace-write -C <dir> "<task>" </dev/null`;
   return `${t3} Without delegate_task, run ${other} with: ${command}`;
 }
 

@@ -27,7 +27,7 @@ test('codex picked when clearly ahead', () => assert.match(advise(cache(50), cac
 test('luna goes to a T3 child thread, codex exec only as fallback', () => {
   const line = advise(cache(50), cache(40), NOW);
   assert.match(line, /mcp__t3-code__delegate_task.*"providerInstanceId":"codex","model":"gpt-6-luna"/);
-  assert.match(line, /codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" <\/dev\/null/);
+  assert.match(line, /codex exec -m gpt-6-luna -c model_reasoning_effort=medium -s workspace-write -C <dir> "<task>" <\/dev\/null/);
   assert.doesNotMatch(advise(cache(40), cache(50), NOW), /codex exec/);
 });
 test('codex host: luna is native unless Claude leads', () => {
@@ -60,6 +60,19 @@ test('data over 30 min old still advises, with its age', () => {
   const line = advise(old, cache(40), NOW);
   assert.match(line, /\(Claude data 85 min old\)/);
   assert.doesNotMatch(line, /Codex data/);
+});
+test('an old reading does not improve as the clock moves', () => {
+  const old = limits(win('five_hour', 50, 150));
+  near(score(old, NOW + 120 * 60000), score(old, NOW));
+  near(score(old, NOW + 150 * 60000), 1); // reset since the reading
+});
+test('line carries tier definitions, precedence and codex effort', () => {
+  const line = advise(cache(50), cache(40), NOW);
+  assert.match(line, /Small: review of a real diff, multi-step live check/);
+  assert.match(line, /Smallest: one-file mechanical fix, narrow lookup, short review/);
+  assert.match(line, /user names, or a task-specific rule.*wins over this line; this line wins over general defaults/);
+  assert.match(line, /"model":"gpt-6-luna","options":\{"reasoningEffort":"medium"\}/);
+  assert.match(line, /codex exec -m gpt-6-luna -c model_reasoning_effort=medium/);
 });
 test('missing files: exit 0, no output', () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],

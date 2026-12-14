@@ -6,6 +6,8 @@ Each prompt gets one line with both headroom scores and which model to delegate 
 
 Luna work runs as a T3 child thread (`delegate_task`); outside T3 it falls back to `codex exec`.
 
+It steers new delegations only. Work already owned by a running peer thread stays with that thread.
+
 Test: `node --test scripts/agent-router.test.mjs`
 
 - [Design](docs/design.md)

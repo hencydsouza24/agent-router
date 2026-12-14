@@ -26,7 +26,8 @@ Smallest work stays on Haiku unless Claude scores 0.
 T3 Code writes `~/.t3/caches/claudeAgent.json` and `codex.json`:
 `usageLimits.checkedAt` and `usageLimits.windows[]` with `id` (`five_hour`, `seven_day`,
 `seven_day_<model>`, `primary`, `secondary`), `usedPercent`, `resetsAt`, `windowDurationMins`.
-This is an internal T3 format and may change. Data older than 30 minutes produces no output.
+This is an internal T3 format and may change. Data older than 5 hours produces no output; past 30 minutes the line says how old.
+The file `checkedAt` can be fresh while `usageLimits.checkedAt` is not (Claude seen 85 minutes behind).
 Only the default provider instances are read.
 
 ## T3 delegation
@@ -68,7 +69,7 @@ These sessions use real quota.
 ## Open
 
 - A real T3 child thread has not been observed yet.
-- How often T3 refreshes its caches is not measured.
+- Old Claude data can overstate Claude headroom. Fetching usage directly was left out (no network calls).
 - A window with missing or zero `windowDurationMins` is skipped, so the score can look too good.
 - When both scores are under 1.00 there is no "over pace" warning (offered, not requested).
 - It only steers delegated work; orchestration spend on Claude is not moved.

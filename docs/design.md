@@ -23,7 +23,7 @@ Per window: headroom = (100 - usedPercent)/100 / (time left / window length).
 Provider score = lowest window headroom.
 
 Output: one line, e.g. "Claude 0.93, Codex 0.82 -> small work: claude-sonnet-5-5".
-Missing file or checkedAt older than 30 min: print nothing. Any error: exit 0, print nothing.
+Missing file or checkedAt older than 5 hours (age shown past 30 min; T3 can leave Claude usage unrefreshed for over an hour): print nothing. Any error: exit 0, print nothing.
 
 ## Routing
 - Plan/orchestrate: Opus 5.5.

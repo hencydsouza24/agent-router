@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 // Model-scoped weekly windows are deliberately left out.
 const COUNTED = ['five_hour', 'seven_day', 'primary', 'secondary'];
-const STALE_MS = 30 * 60000;
+// T3 can leave Claude usage unrefreshed for hours, so older data is used and labelled.
+const STALE_MS = 5 * 60 * 60000;
+const OLD_MIN = 30;
 
 export function score(usageLimits, nowMs) {
   const headrooms = (usageLimits?.windows ?? [])
@@ -29,7 +31,14 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
     return fresh ? score(limits, nowMs) : null;
   });
   if (claude === null || codex === null) return null;
-  if (claude === 0 && codex === 0) return 'Usage headroom: Claude and Codex both under 10%. Avoid delegating.';
+  const age = [['Claude', claudeCache], ['Codex', codexCache]]
+    .map(([name, cache]) => [name, Math.round((nowMs - Date.parse(cache.usageLimits.checkedAt)) / 60000)])
+    .filter(([, minutes]) => minutes > OLD_MIN)
+    .map(([name, minutes]) => ` (${name} data ${minutes} min old)`)
+    .join('');
+  if (claude === 0 && codex === 0) {
+    return `Usage headroom: Claude and Codex both under 10%${age}. Avoid delegating.`;
+  }
 
   // A tie keeps work with the provider that is asking.
   const inCodex = host === 'codex';
@@ -37,7 +46,7 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   const smallest = inCodex
     ? (codex === 0 ? 'claude-haiku-5-5' : 'gpt-6-luna')
     : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5');
-  const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}. `
+  const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}${age}. `
     + `Delegate small work to ${small}, smallest to ${smallest}. Advisory. `
     + 'If you are a delegated child, do the work yourself.';
 

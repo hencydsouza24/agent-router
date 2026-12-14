@@ -45,7 +45,14 @@ test('children are told not to re-delegate', () => {
 test('near tie goes to sonnet', () => assert.match(advise(cache(50), cache(46), NOW), /small work to claude-sonnet-5-5/));
 test('claude out: smallest to luna', () => assert.match(advise(cache(95), cache(40), NOW), /smallest to gpt-6-luna/));
 test('both out', () => assert.match(advise(cache(95), cache(95), NOW), /both under 10%/));
-test('stale is silent', () => assert.equal(advise(cache(50), cache(40), NOW + 31 * 60000), null));
+test('silent once data is over 5 hours old', () => assert.equal(advise(cache(50), cache(40), NOW + 301 * 60000), null));
+test('data over 30 min old still advises, with its age', () => {
+  assert.doesNotMatch(advise(cache(50), cache(40), NOW + 30 * 60000), /min old/);
+  const old = { usageLimits: { ...cache(50).usageLimits, checkedAt: new Date(NOW - 85 * 60000).toISOString() } };
+  const line = advise(old, cache(40), NOW);
+  assert.match(line, /\(Claude data 85 min old\)/);
+  assert.doesNotMatch(line, /Codex data/);
+});
 test('missing files: exit 0, no output', () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],
     { env: { HOME: '/nonexistent' }, encoding: 'utf8' });

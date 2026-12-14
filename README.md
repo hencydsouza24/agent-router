@@ -2,7 +2,7 @@
 
 Suggests whether Claude or Codex should take small tasks, based on T3 usage. Advisory only, never blocks.
 
-Each prompt gets one line with both headroom scores and which model to delegate to. Silent if T3 data is missing or over 30 minutes old.
+Each prompt gets one line with both headroom scores and which model to delegate to. Silent if T3 data is missing or over 5 hours old (age is shown past 30 minutes).
 
 Luna work runs as a T3 child thread (`delegate_task`); outside T3 it falls back to `codex exec`.
 

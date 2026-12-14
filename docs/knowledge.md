@@ -1,0 +1,63 @@
+# Knowledge
+
+State as of 2026-12-14.
+
+## Goal and decisions
+
+- Owner has a Claude plan and a Codex plan and wants usage balanced between them.
+- Opus plans and orchestrates, Sonnet does small work, Haiku the smallest, `gpt-6-luna` competes for small work.
+- Chosen: suggest only. Rejected: blocking the "wrong" provider in PreToolUse (wasted retries), and a
+  CLAUDE.md rule with an on-demand script (easy to forget).
+- Inside T3, Luna work goes to a child thread rather than a shell command.
+
+## Math
+
+Idea of "pace" (share of the window's time already passed) comes from
+<https://github.com/vorssaint/vorssaint-utils> (`AgentLimitSupport.pace` in `AgentUsageSummary.swift`).
+That app only draws a pace tick; it has no recommendation logic. The pick is ours.
+
+`headroom = share of quota left / share of window time left`. 1.00 is on pace, below is burning fast.
+Provider score = its worse window (5-hour or weekly). Under 10% left = 0. Reset window = 1.
+Model-scoped weekly windows are ignored. Luna wins small work only if Codex leads by more than 0.1.
+Smallest work stays on Haiku unless Claude scores 0.
+
+## Data source
+
+T3 Code writes `~/.t3/caches/claudeAgent.json` and `codex.json`:
+`usageLimits.checkedAt` and `usageLimits.windows[]` with `id` (`five_hour`, `seven_day`,
+`seven_day_<model>`, `primary`, `secondary`), `usedPercent`, `resetsAt`, `windowDurationMins`.
+This is an internal T3 format and may change. Data older than 30 minutes produces no output.
+Only the default provider instances are read.
+
+## T3 delegation
+
+`mcp__t3-code__delegate_task`: `{ task, target: { providerInstanceId, model }, mode }`. Default mode is
+`async`; completion wakes the parent. Only agents running inside T3 have it, and a hook cannot see which
+tools exist, so the line names the tool and the fallback.
+Source: `packages/contracts/src/orchestratorMcp.ts` in <https://github.com/pingdotgg/t3code>.
+
+Fallback: `codex exec -m gpt-6-luna -s workspace-write -C <dir> "<task>" </dev/null`.
+
+## Testing behavior without spending much
+
+- Script alone: point `HOME` at a folder holding fake `.t3/caches/*.json`.
+- Real Claude session, fake usage: copy the plugin, prefix the hook command with `HOME=<fake>`, run
+  `claude -p --plugin-dir <copy>`. A real `HOME` is still needed by Claude itself.
+- Outside T3: give the session a stub stdio MCP server named `t3-code` exposing `delegate_task`
+  (`--mcp-config`), and record the arguments.
+- Install check without touching real settings: `CLAUDE_CONFIG_DIR=<tmp> claude plugin marketplace add ...`.
+
+These sessions use real quota.
+
+## Observed
+
+- Claude followed the advice in single trial runs; that is not proof it always will.
+- A typo fix is treated as "smallest" and goes to Haiku even when Codex is ahead.
+
+## Open
+
+- A real T3 child thread has not been observed yet.
+- How often T3 refreshes its caches is not measured.
+- A window with missing or zero `windowDurationMins` is skipped, so the score can look too good.
+- When both scores are under 1.00 there is no "over pace" warning (offered, not requested).
+- It only steers delegated work; orchestration spend on Claude is not moved.

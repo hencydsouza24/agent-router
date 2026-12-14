@@ -1,0 +1,14 @@
+{
+  "name": "agent-router",
+  "description": "Suggests whether Claude or Codex should take small tasks, based on T3 usage.",
+  "owner": {
+    "name": "Hency"
+  },
+  "plugins": [
+    {
+      "name": "agent-router",
+      "source": "./",
+      "description": "Suggests whether Claude or Codex should take small tasks, based on T3 usage."
+    }
+  ]
+}

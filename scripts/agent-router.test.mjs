@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { score, advise } from './agent-router.mjs';
+
+const NOW = Date.parse('2026-12-14T00:00:00Z');
+const win = (id, used, minsLeft, len = 300) => ({ id, usedPercent: used, windowDurationMins: len,
+  resetsAt: minsLeft === null ? null : new Date(NOW + minsLeft * 60000).toISOString() });
+const limits = (...windows) => ({ checkedAt: new Date(NOW).toISOString(), windows });
+const cache = (used) => ({ usageLimits: limits(win('five_hour', used, 150)) }); // score = (100-used)/50
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+
+test('lowest window wins', () => near(score(limits(win('five_hour', 50, 150), win('seven_day', 60, 5040, 10080)), NOW), 0.8));
+test('reset window counts as 1', () => near(score(limits(win('primary', 99, -1)), NOW), 1));
+test('no resetsAt uses full window', () => near(score(limits(win('primary', 30, null)), NOW), 0.7));
+test('under 10% left is 0', () => {
+  assert.equal(score(limits(win('primary', 91, 1)), NOW), 0);
+  assert.ok(score(limits(win('primary', 90, 1)), NOW) > 0);
+});
+test('scoped windows ignored', () => assert.equal(score(limits(win('seven_day_fable', 99, 150)), NOW), null));
+test('no data is null', () => { assert.equal(score(undefined, NOW), null); assert.equal(score(limits(), NOW), null); });
+test('codex picked when clearly ahead', () => assert.match(advise(cache(50), cache(40), NOW), /small work to gpt-6-luna.*codex exec -m gpt-6-luna/));
+test('near tie goes to sonnet', () => assert.match(advise(cache(50), cache(46), NOW), /small work to claude-sonnet-5-5/));
+test('claude out: smallest to luna', () => assert.match(advise(cache(95), cache(40), NOW), /smallest to gpt-6-luna/));
+test('both out', () => assert.match(advise(cache(95), cache(95), NOW), /both under 10%/));
+test('stale is silent', () => assert.equal(advise(cache(50), cache(40), NOW + 31 * 60000), null));
+test('missing files: exit 0, no output', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],
+    { env: { HOME: '/nonexistent' }, encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
+});
+
+test('truncated cache: exit 0, no output', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ar-'));
+  mkdirSync(join(home, '.t3/caches'), { recursive: true });
+  for (const f of ['claudeAgent.json', 'codex.json']) writeFileSync(join(home, '.t3/caches', f), '{"usageLimits":');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],
+    { env: { HOME: home }, encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.equal(r.stdout, '');
+});

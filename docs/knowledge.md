@@ -31,6 +31,9 @@ T3 Code writes `~/.t3/caches/claudeAgent.json` and `codex.json`:
 This is an internal T3 format and may change. Data older than 5 hours produces no output; past 30 minutes the line says how old.
 The file `checkedAt` can be fresh while `usageLimits.checkedAt` is not (Claude seen 85 minutes behind).
 Only the default provider instances are read.
+A failed usage check leaves `windows: []` with `unavailable.reason: "probeFailed"` (seen for Claude for hours), so the
+hook saves the last reading that had windows to `~/.cache/agent-router/` and falls back to it. It can only save
+readings present when a prompt is submitted.
 
 ## T3 delegation
 

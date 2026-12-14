@@ -80,6 +80,25 @@ test('missing files: exit 0, no output', () => {
   assert.equal(r.status, 0); assert.equal(r.stdout, '');
 });
 
+test('a failed usage check falls back to the last good reading, with its age', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ar-'));
+  mkdirSync(join(home, '.t3/caches'), { recursive: true });
+  const put = (name, usageLimits) => writeFileSync(join(home, '.t3/caches', name), JSON.stringify({ usageLimits }));
+  const ago = (mins) => new Date(Date.now() - mins * 60000).toISOString();
+  const good = (mins) => ({ checkedAt: ago(mins), windows: [{ id: 'primary', usedPercent: 50, windowDurationMins: 300 }] });
+  const failed = { checkedAt: ago(0), windows: [], unavailable: { reason: 'probeFailed' } };
+  const hook = () => spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],
+    { env: { HOME: home }, encoding: 'utf8' }).stdout;
+
+  put('codex.json', good(0));
+  put('claudeAgent.json', failed);
+  assert.equal(hook(), ''); // nothing saved yet
+  put('claudeAgent.json', good(60));
+  assert.match(hook(), /Claude data 60 min old/);
+  put('claudeAgent.json', failed);
+  assert.match(hook(), /Claude 0\.50.*Claude data 60 min old/);
+});
+
 test('truncated cache: exit 0, no output', () => {
   const home = mkdtempSync(join(tmpdir(), 'ar-'));
   mkdirSync(join(home, '.t3/caches'), { recursive: true });

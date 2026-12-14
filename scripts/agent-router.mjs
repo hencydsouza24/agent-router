@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,10 +73,24 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   return `${t3} Without delegate_task, run ${other} with: ${command}`;
 }
 
+// T3 replaces good numbers with none when its usage check fails, so keep the last reading that had some.
+// Its own checkedAt is kept, so the age label and the 5 hour limit apply to it as usual.
+function readUsage(name) {
+  const cache = JSON.parse(readFileSync(join(homedir(), '.t3/caches', name), 'utf8'));
+  const dir = join(homedir(), '.cache/agent-router');
+  try {
+    if (score(cache.usageLimits, Date.now()) === null) return JSON.parse(readFileSync(join(dir, name), 'utf8'));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), JSON.stringify({ usageLimits: cache.usageLimits }));
+  } catch {
+    // Nothing saved, or not writable: use what T3 has.
+  }
+  return cache;
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const read = (name) => JSON.parse(readFileSync(join(homedir(), '.t3/caches', name), 'utf8'));
-    const line = advise(read('claudeAgent.json'), read('codex.json'), Date.now(),
+    const line = advise(readUsage('claudeAgent.json'), readUsage('codex.json'), Date.now(),
       process.argv.includes('--host=codex') ? 'codex' : 'claude');
     if (line) console.log(line);
   } catch {

@@ -30,12 +30,25 @@ function tightest(usageLimits, nowMs) {
 
 export const score = (usageLimits, nowMs) => tightest(usageLimits, nowMs)?.headroom ?? null;
 
+// [claude, codex] scores; null where a reading is missing or too old.
+export const scores = (claudeCache, codexCache, nowMs) => [claudeCache, codexCache].map((cache) => {
+  const limits = cache?.usageLimits;
+  return nowMs - Date.parse(limits?.checkedAt) <= STALE_MS ? score(limits, nowMs) : null;
+});
+
+// A tie keeps work with the provider that is asking.
+export function pick(claude, codex, host = 'claude') {
+  const inCodex = host === 'codex';
+  return {
+    small: (inCodex ? claude - codex <= 0.1 : codex - claude > 0.1) ? 'gpt-6-luna' : 'claude-sonnet-5-5',
+    smallest: inCodex
+      ? (codex === 0 ? 'claude-haiku-5-5' : 'gpt-6-luna')
+      : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5'),
+  };
+}
+
 export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
-  const [claude, codex] = [claudeCache, codexCache].map((cache) => {
-    const limits = cache?.usageLimits;
-    const fresh = nowMs - Date.parse(limits?.checkedAt) <= STALE_MS;
-    return fresh ? score(limits, nowMs) : null;
-  });
+  const [claude, codex] = scores(claudeCache, codexCache, nowMs);
   if (claude === null || codex === null) return null;
   const age = [['Claude', claudeCache], ['Codex', codexCache]]
     .map(([name, cache]) => [name, Math.round((nowMs - Date.parse(cache.usageLimits.checkedAt)) / 60000)])
@@ -46,12 +59,8 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
     return `Usage headroom: Claude and Codex both under 10%${age}. Avoid delegating.`;
   }
 
-  // A tie keeps work with the provider that is asking.
   const inCodex = host === 'codex';
-  const small = (inCodex ? claude - codex <= 0.1 : codex - claude > 0.1) ? 'gpt-6-luna' : 'claude-sonnet-5-5';
-  const smallest = inCodex
-    ? (codex === 0 ? 'claude-haiku-5-5' : 'gpt-6-luna')
-    : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5');
+  const { small, smallest } = pick(claude, codex, host);
   const limit = (name, cache) => {
     const t = tightest(cache.usageLimits, nowMs);
     return `${name} ${t.name} ${t.left < 10 ? 'under 10% left' : `${Math.round(t.left)}% left, ${Math.round(t.timeLeft * 100)}% of it to go`}`;

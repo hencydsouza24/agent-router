@@ -1,5 +1,5 @@
 // Is the hook doing anything? Usage: node scripts/report.mjs [days]
-import { createReadStream, readdirSync, statSync } from 'node:fs';
+import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -82,6 +82,18 @@ const headroom = (name, file) => {
   return `${name}: no data`;
 };
 
+// The log is written by log-delegation.mjs and outlives the transcripts.
+let logLine = [];
+try {
+  const rows = readFileSync(join(homedir(), '.cache/agent-router/delegations.jsonl'), 'utf8').split('\n')
+    .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+    .filter((r) => r && Date.parse(r.at) >= since);
+  const withAdvice = rows.filter((r) => r.advised);
+  logLine = [`Logged delegations: ${rows.length} (followed ${withAdvice.filter((r) => r.matched).length} of ${withAdvice.length} with advice, ${rows.length - withAdvice.length} with no advice)`];
+} catch {
+  // No log yet.
+}
+
 const picks = Object.entries(advised).map(([model, count]) => `${model} ${count}`).join(', ');
 console.log([
   `agent-router, last ${days} days (Claude Code sessions only)`,
@@ -89,6 +101,7 @@ console.log([
   `Advice for small work: ${picks || 'none'}`,
   `Delegations: claude ${delegations.claude}, codex ${delegations.codex}, other or unset ${delegations.other}`,
   `Followed: ${followed} of ${judged} delegations made within 30 min of a line`,
+  ...logLine,
   `Headroom now (1.00 = on pace): ${headroom('Claude', 'claudeAgent.json')}; ${headroom('Codex', 'codex.json')}`,
   ...(lines && Object.keys(advised).length === 1
     ? ['The advice never changed in this period: a fixed rule would have done the same.'] : []),

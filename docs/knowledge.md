@@ -63,6 +63,14 @@ replaces `hooks/hooks.json`. Plugin hooks are untrusted until approved in `/hook
 loaded without credentials: throwaway `CODEX_HOME`, then the `hooks/list` method of `codex app-server`.
 Not verified: the line reaching a Codex model, and `claude -p` working inside the Codex sandbox.
 
+## Delegation log
+
+`PreToolUse` on `mcp__t3-code__delegate_task|Agent` runs `scripts/log-delegation.mjs`, which appends to
+`~/.cache/agent-router/delegations.jsonl`: time, session (8 chars), tool, provider, model, agent type, the advice at that
+moment (both scores, small, smallest; `null` when there was no data) and `matched`. Written to survive Claude Code's
+30-day transcript cleanup. The task text is deliberately not stored. Claude host only: not known whether Codex fires
+PreToolUse for MCP tools. Not verified: the hook firing in a real session (only unit-tested with piped input).
+
 ## Testing behavior without spending much
 
 - Script alone: point `HOME` at a folder holding fake `.t3/caches/*.json`.

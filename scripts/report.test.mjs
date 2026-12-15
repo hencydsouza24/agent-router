@@ -17,6 +17,20 @@ const call = (id, mins, name, input) => ({ timestamp: ago(mins), type: 'assistan
   message: { content: [{ type: 'tool_use', id, name, input }] } });
 const luna = { target: { providerInstanceId: 'codex', model: 'gpt-6-luna' } };
 
+test('report summarises the delegation log when there is one', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ar-'));
+  mkdirSync(join(home, '.cache/agent-router'), { recursive: true });
+  const rows = [
+    { at: ago(60), advised: { small: 'a', smallest: 'b' }, matched: true },
+    { at: ago(50), advised: { small: 'a', smallest: 'b' }, matched: false },
+    { at: ago(40), advised: null, matched: null },
+  ];
+  writeFileSync(join(home, '.cache/agent-router/delegations.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n'));
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./report.mjs', import.meta.url))],
+    { env: { HOME: home }, encoding: 'utf8' });
+  assert.match(r.stdout, /Logged delegations: 3 \(followed 1 of 2 with advice, 1 with no advice\)/);
+});
+
 test('report counts lines, advice and whether delegations followed', () => {
   const home = mkdtempSync(join(tmpdir(), 'ar-'));
   const dir = join(home, '.claude/projects/p');

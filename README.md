@@ -8,6 +8,8 @@ Luna work runs as a T3 child thread (`delegate_task`); outside T3 it falls back 
 
 It steers new delegations only. Work already owned by a running peer thread stays with that thread.
 
+Every delegation (`delegate_task` or `Agent`) is logged, without the task text, to `~/.cache/agent-router/delegations.jsonl`: target, the advice at that moment, followed or not. Claude Code only.
+
 See whether it is doing anything: `node scripts/report.mjs` (last 7 days; pass a number for more).
 
 Test: `node --test scripts/*.test.mjs`

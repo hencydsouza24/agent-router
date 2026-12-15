@@ -17,6 +17,7 @@ Idea of "pace" (share of the window's time already passed) comes from
 That app only draws a pace tick; it has no recommendation logic. The pick is ours.
 
 `headroom = share of quota left / share of window time left`. 1.00 is on pace, below is burning fast.
+The line also gives the reason ("Why ..."): who leads, and each provider's tightest window with % left and % of the window to go.
 Provider score = its worse window (5-hour or weekly). Under 10% left = 0. Reset window = 1.
 Pace is measured at `usageLimits.checkedAt`, not now: otherwise an unrefreshed reading climbs as the clock moves
 (seen 1.23 → 1.66 over 4 hours). Only "has it reset" uses the current time.

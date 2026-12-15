@@ -74,6 +74,14 @@ test('line carries tier definitions, precedence and codex effort', () => {
   assert.match(line, /"model":"gpt-6-luna","options":\{"reasoningEffort":"medium"\}/);
   assert.match(line, /codex exec -m gpt-6-luna -c model_reasoning_effort=medium/);
 });
+test('the line says why: who has more spare and each tightest window', () => {
+  const lead = advise(cache(50), cache(40), NOW);
+  assert.match(lead, /Why gpt-6-luna: Codex has more spare\. Tightest windows: Claude 5-hour 50% left, 50% of it to go; Codex 5-hour 60% left, 50% of it to go\./);
+  assert.match(advise(cache(50), cache(46), NOW), /Why claude-sonnet-5-5: Claude and Codex are within 0\.1, so work stays on Claude\./);
+  assert.match(advise(cache(50), cache(46), NOW, 'codex'), /within 0\.1, so work stays on Codex\./);
+  const weekly = { usageLimits: limits(win('seven_day', 20, 5040, 10080)) };
+  assert.match(advise(weekly, cache(95), NOW), /Claude weekly 80% left, 50% of it to go; Codex 5-hour under 10% left\./);
+});
 test('missing files: exit 0, no output', () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],
     { env: { HOME: '/nonexistent' }, encoding: 'utf8' });

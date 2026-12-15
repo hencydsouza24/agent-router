@@ -9,22 +9,26 @@ const COUNTED = ['five_hour', 'seven_day', 'primary', 'secondary'];
 const STALE_MS = 5 * 60 * 60000;
 const OLD_MIN = 30;
 
-export function score(usageLimits, nowMs) {
+// The window that limits a provider: lowest headroom, with the numbers behind it.
+function tightest(usageLimits, nowMs) {
   // Pace is judged when usage was read: judging old usage against a later clock would inflate the score.
   const readMs = Date.parse(usageLimits?.checkedAt);
-  const headrooms = (usageLimits?.windows ?? [])
+  const found = (usageLimits?.windows ?? [])
     .filter((w) => COUNTED.includes(w.id) && Number.isFinite(w.usedPercent))
     .map((w) => {
-      if (Date.parse(w.resetsAt) <= nowMs) return 1; // already reset
+      const name = /day|secondary/.test(w.id) ? 'weekly' : '5-hour';
+      const left = 100 - w.usedPercent;
+      if (Date.parse(w.resetsAt) <= nowMs) return { headroom: 1, name, left: 100, timeLeft: 1 }; // already reset
       const timeLeft = w.resetsAt
         ? Math.min(1, (Date.parse(w.resetsAt) - readMs) / (w.windowDurationMins * 60000))
         : 1;
-      if (100 - w.usedPercent < 10) return 0;
-      return (100 - w.usedPercent) / 100 / timeLeft;
+      return { headroom: left < 10 ? 0 : left / 100 / timeLeft, name, left, timeLeft };
     })
-    .filter(Number.isFinite);
-  return headrooms.length ? Math.min(...headrooms) : null;
+    .filter((w) => Number.isFinite(w.headroom));
+  return found.length ? found.reduce((a, b) => (b.headroom < a.headroom ? b : a)) : null;
 }
+
+export const score = (usageLimits, nowMs) => tightest(usageLimits, nowMs)?.headroom ?? null;
 
 export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   const [claude, codex] = [claudeCache, codexCache].map((cache) => {
@@ -48,8 +52,17 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   const smallest = inCodex
     ? (codex === 0 ? 'claude-haiku-5-5' : 'gpt-6-luna')
     : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5');
+  const limit = (name, cache) => {
+    const t = tightest(cache.usageLimits, nowMs);
+    return `${name} ${t.name} ${t.left < 10 ? 'under 10% left' : `${Math.round(t.left)}% left, ${Math.round(t.timeLeft * 100)}% of it to go`}`;
+  };
+  const asker = inCodex ? 'Codex' : 'Claude';
+  const lead = Math.abs(claude - codex) > 0.1
+    ? `${claude > codex ? 'Claude' : 'Codex'} has more spare`
+    : `Claude and Codex are within 0.1, so work stays on ${asker}`;
+  const why = `Why ${small}: ${lead}. Tightest windows: ${limit('Claude', claudeCache)}; ${limit('Codex', codexCache)}. `;
   const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}${age}. `
-    + `Delegate small work to ${small}, smallest to ${smallest}. Advisory. `
+    + `Delegate small work to ${small}, smallest to ${smallest}. ${why}Advisory. `
     + 'Small: review of a real diff, multi-step live check. Smallest: one-file mechanical fix, narrow lookup, short review. '
     + 'A provider or model the user names, or a task-specific rule (e.g. security audits on Codex), wins over this line; '
     + 'this line wins over general defaults. '

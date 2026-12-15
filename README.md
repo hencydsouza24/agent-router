@@ -8,7 +8,9 @@ Luna work runs as a T3 child thread (`delegate_task`); outside T3 it falls back 
 
 It steers new delegations only. Work already owned by a running peer thread stays with that thread.
 
-Test: `node --test scripts/agent-router.test.mjs`
+See whether it is doing anything: `node scripts/report.mjs` (last 7 days; pass a number for more).
+
+Test: `node --test scripts/*.test.mjs`
 
 - [Design](docs/design.md)
 - [Implementation plan](docs/plan.md)

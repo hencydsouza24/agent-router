@@ -75,6 +75,9 @@ These sessions use real quota.
 
 ## Observed
 
+- 14–15 Dec: 248 lines, all advising Sonnet for small work. Judge the hook with `scripts/report.mjs`; if the advice
+  still never changes, remove it.
+
 - Claude followed the advice in single trial runs; that is not proof it always will.
 - A typo fix is treated as "smallest" and goes to Haiku even when Codex is ahead.
 

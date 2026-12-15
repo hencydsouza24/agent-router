@@ -75,7 +75,7 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
 
 // T3 replaces good numbers with none when its usage check fails, so keep the last reading that had some.
 // Its own checkedAt is kept, so the age label and the 5 hour limit apply to it as usual.
-function readUsage(name) {
+export function readUsage(name) {
   const cache = JSON.parse(readFileSync(join(homedir(), '.t3/caches', name), 'utf8'));
   const dir = join(homedir(), '.cache/agent-router');
   try {

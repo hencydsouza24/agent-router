@@ -9,6 +9,7 @@ Codex should take small tasks, so neither subscription runs out early. **Advisor
 |---|---|
 | `scripts/agent-router.mjs` | All logic: `score`, `advise`, hook entry point |
 | `scripts/agent-router.test.mjs` | `node --test scripts/agent-router.test.mjs` |
+| `scripts/report.mjs` | Manual report: lines delivered, advice given, whether delegations followed |
 | `hooks/hooks.json` | Registers the script on `UserPromptSubmit` (stdout goes into context) |
 | `.claude-plugin/` | Claude manifest, and the marketplace both CLIs read |
 | `.codex-plugin/` | Codex manifest and hooks (`--host=codex`) |

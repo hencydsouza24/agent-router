@@ -3,7 +3,7 @@ import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { readUsage, score } from './agent-router.mjs';
+import { STATE_DIR, delegationOf, followsAdvice, readUsage, score } from './agent-router.mjs';
 
 const days = Number(process.argv[2]) || 7;
 const since = Date.now() - days * 86400000;
@@ -51,20 +51,14 @@ for (const file of files) {
     if (entry.type !== 'assistant') continue;
     for (const item of entry.message?.content ?? []) {
       if (item.type !== 'tool_use' || seen.has(item.id)) continue;
-      let model;
-      if (item.name.endsWith('delegate_task')) {
-        let target = item.input?.target;
-        if (typeof target === 'string') try { target = JSON.parse(target); } catch { target = null; }
-        model = target?.model;
-      } else if (item.name === 'Agent') model = item.input?.model;
-      else continue;
+      const delegation = delegationOf(item.name, item.input);
+      if (!delegation) continue;
       seen.add(item.id);
-      model = String(model ?? '');
+      const model = delegation.model ?? '';
       delegations[/^(gpt|codex)/.test(model) ? 'codex' : /claude|sonnet|haiku|opus|fable/.test(model) ? 'claude' : 'other'] += 1;
       if (advice && at - advice.at <= RECENT_MS) {
         judged += 1;
-        // The Agent tool takes short names such as "sonnet".
-        if (model && advice.models.some((m) => m === model || m.startsWith(`claude-${model}-`))) followed += 1;
+        if (followsAdvice(model, advice.models)) followed += 1;
       }
     }
   }
@@ -85,7 +79,7 @@ const headroom = (name, file) => {
 // The log is written by log-delegation.mjs and outlives the transcripts.
 let logLine = [];
 try {
-  const rows = readFileSync(join(homedir(), '.cache/agent-router/delegations.jsonl'), 'utf8').split('\n')
+  const rows = readFileSync(join(STATE_DIR, 'delegations.jsonl'), 'utf8').split('\n')
     .map((l) => { try { return JSON.parse(l); } catch { return null; } })
     .filter((r) => r && Date.parse(r.at) >= since);
   const withAdvice = rows.filter((r) => r.advised);

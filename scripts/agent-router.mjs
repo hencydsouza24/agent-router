@@ -8,6 +8,21 @@ const COUNTED = ['five_hour', 'seven_day', 'primary', 'secondary'];
 // T3 can leave Claude usage unrefreshed for hours, so older data is used and labelled.
 const STALE_MS = 5 * 60 * 60000;
 const OLD_MIN = 30;
+export const STATE_DIR = join(homedir(), '.cache/agent-router');
+
+// Model and provider of a delegation tool call, or null for any other tool.
+export function delegationOf(toolName, input) {
+  if (toolName?.endsWith('delegate_task')) {
+    let target = input?.target;
+    if (typeof target === 'string') try { target = JSON.parse(target); } catch { target = null; }
+    return { model: target?.model ?? null, provider: target?.providerInstanceId ?? null };
+  }
+  return toolName === 'Agent' ? { model: input?.model ?? null, provider: null } : null;
+}
+
+// The Agent tool takes short model names such as "sonnet".
+export const followsAdvice = (model, advisedModels) =>
+  Boolean(model) && advisedModels.some((m) => m === model || m.startsWith(`claude-${model}-`));
 
 // The window that limits a provider: lowest headroom, with the numbers behind it.
 function tightest(usageLimits, nowMs) {
@@ -117,11 +132,10 @@ export function plan(claudeCache, codexCache, nowMs, host, seen) {
 // Its own checkedAt is kept, so the age label and the 5 hour limit apply to it as usual.
 export function readUsage(name) {
   const cache = JSON.parse(readFileSync(join(homedir(), '.t3/caches', name), 'utf8'));
-  const dir = join(homedir(), '.cache/agent-router');
   try {
-    if (score(cache.usageLimits, Date.now()) === null) return JSON.parse(readFileSync(join(dir, name), 'utf8'));
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, name), JSON.stringify({ usageLimits: cache.usageLimits }));
+    if (score(cache.usageLimits, Date.now()) === null) return JSON.parse(readFileSync(join(STATE_DIR, name), 'utf8'));
+    mkdirSync(STATE_DIR, { recursive: true });
+    writeFileSync(join(STATE_DIR, name), JSON.stringify({ usageLimits: cache.usageLimits }));
   } catch {
     // Nothing saved, or not writable: use what T3 has.
   }
@@ -139,7 +153,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       if (line) console.log(line);
     } else {
       // State is per session, so a second session starts with the full text. Entries expire after a day.
-      const file = join(homedir(), '.cache/agent-router/sessions.json');
+      const file = join(STATE_DIR, 'sessions.json');
       let state = {};
       try { state = JSON.parse(readFileSync(file, 'utf8')); } catch { /* first run */ }
       const key = `${host}:${id}`;
@@ -149,7 +163,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         state[key] = { ...seen, at: Date.now() };
         for (const k of Object.keys(state)) if (Date.now() - state[k].at > 86400000) delete state[k];
         try {
-          mkdirSync(join(homedir(), '.cache/agent-router'), { recursive: true });
+          mkdirSync(STATE_DIR, { recursive: true });
           writeFileSync(file, JSON.stringify(state));
         } catch { /* not writable: the next prompt prints the full text again */ }
       }

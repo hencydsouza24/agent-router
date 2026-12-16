@@ -71,6 +71,18 @@ moment (both scores, small, smallest; `null` when there was no data) and `matche
 30-day transcript cleanup. The task text is deliberately not stored. Claude host only: not known whether Codex fires
 PreToolUse for MCP tools. Not verified: the hook firing in a real session (only unit-tested with piped input).
 
+## Once per session
+
+`UserPromptSubmit` gets `session_id` on stdin. The first prompt of a session prints the full line, later prompts print
+nothing while the pick is unchanged, a short update (numbers, why, targets) when it changes, and the full text again every
+20th prompt in case compaction removed it. State is `~/.cache/agent-router/sessions.json` (entries expire after a day).
+No session id, or an unwritable state file: the full line every time, as before. Consequence: `report.mjs` "Lines
+delivered" counts printed lines, so it dropped sharply from 0.8.0; compare the delegation log instead.
+
+Codex: the same logger is registered as `PreToolUse` with matcher `.*delegate_task` and `--host=codex`. Codex's binary
+knows the `PreToolUse` event, but whether it fires for MCP tools (and what the tool name looks like) is NOT verified.
+Check: after trusting the hook, have a Codex thread delegate once, then `grep '"host":"codex"' ~/.cache/agent-router/delegations.jsonl`.
+
 ## Testing behavior without spending much
 
 - Script alone: point `HOME` at a folder holding fake `.t3/caches/*.json`.

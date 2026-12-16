@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { score, advise } from './agent-router.mjs';
+import { score, advise, plan } from './agent-router.mjs';
 
 const NOW = Date.parse('2026-12-14T00:00:00Z');
 const win = (id, used, minsLeft, len = 300) => ({ id, usedPercent: used, windowDurationMins: len,
@@ -81,6 +81,43 @@ test('the line says why: who has more spare and each tightest window', () => {
   assert.match(advise(cache(50), cache(46), NOW, 'codex'), /within 0\.1, so work stays on Codex\./);
   const weekly = { usageLimits: limits(win('seven_day', 20, 5040, 10080)) };
   assert.match(advise(weekly, cache(95), NOW), /Claude weekly 80% left, 50% of it to go; Codex 5-hour under 10% left\./);
+});
+test('plan: full text first, then silence, a short update on change, full again every 20th', () => {
+  const FULL = /Small: review of a real diff/;
+  let seen;
+  let r = plan(cache(50), cache(46), NOW, 'claude', seen);
+  assert.match(r.text, FULL);
+  seen = r.seen;
+  for (let n = 1; n < 20; n++) {
+    r = plan(cache(50), cache(46), NOW, 'claude', seen); // same pick: sonnet / haiku
+    assert.equal(r.text, null, `prompt ${n}`);
+    seen = r.seen;
+  }
+  r = plan(cache(50), cache(46), NOW, 'claude', seen);
+  assert.match(r.text, FULL); // the 20th after the first
+  seen = r.seen;
+  r = plan(cache(50), cache(40), NOW, 'claude', seen); // Codex pulls ahead: luna
+  assert.doesNotMatch(r.text, FULL);
+  assert.match(r.text, /small work to gpt-6-luna.*Why gpt-6-luna.*Targets: small \{"providerInstanceId":"codex"/);
+  assert.ok(r.text.length < advise(cache(50), cache(40), NOW).length / 2);
+});
+test('plan: missing data prints nothing and does not use up the first full line', () => {
+  const r = plan(undefined, cache(40), NOW, 'claude', undefined);
+  assert.equal(r.text, null);
+  assert.equal(r.seen, undefined);
+});
+test('a session id on stdin means one full line, then silence', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ar-'));
+  mkdirSync(join(home, '.t3/caches'), { recursive: true });
+  const fresh = (used) => JSON.stringify({ usageLimits: { checkedAt: new Date().toISOString(),
+    windows: [{ id: 'primary', usedPercent: used, windowDurationMins: 300, resetsAt: new Date(Date.now() + 150 * 60000).toISOString() }] } });
+  writeFileSync(join(home, '.t3/caches/claudeAgent.json'), fresh(50));
+  writeFileSync(join(home, '.t3/caches/codex.json'), fresh(46));
+  const hook = (id) => spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],
+    { env: { HOME: home }, input: JSON.stringify({ session_id: id }), encoding: 'utf8' }).stdout;
+  assert.match(hook('s1'), /Small: review of a real diff/);
+  assert.equal(hook('s1'), '');
+  assert.match(hook('s2'), /Small: review of a real diff/); // another session starts fresh
 });
 test('missing files: exit 0, no output', () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./agent-router.mjs', import.meta.url))],

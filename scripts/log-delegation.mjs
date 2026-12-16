@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pick, readUsage, scores } from './agent-router.mjs';
 
+const host = process.argv.includes('--host=codex') ? 'codex' : 'claude';
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
   const input = event.tool_input ?? {};
@@ -20,7 +21,7 @@ try {
   try {
     const [claude, codex] = scores(readUsage('claudeAgent.json'), readUsage('codex.json'), Date.now());
     if (claude !== null && codex !== null) {
-      advised = { claude: Math.round(claude * 100) / 100, codex: Math.round(codex * 100) / 100, ...pick(claude, codex) };
+      advised = { claude: Math.round(claude * 100) / 100, codex: Math.round(codex * 100) / 100, ...pick(claude, codex, host) };
     }
   } catch {
     // No T3 data: still log the delegation.
@@ -33,7 +34,7 @@ try {
   const dir = join(homedir(), '.cache/agent-router');
   mkdirSync(dir, { recursive: true });
   appendFileSync(join(dir, 'delegations.jsonl'), JSON.stringify({
-    at: new Date().toISOString(), host: 'claude', session: String(event.session_id ?? '').slice(0, 8),
+    at: new Date().toISOString(), host, session: String(event.session_id ?? '').slice(0, 8),
     tool: event.tool_name.split('__').pop(), provider, model: model ?? null,
     agentType: input.subagent_type ?? null, advised, matched,
   }) + '\n');

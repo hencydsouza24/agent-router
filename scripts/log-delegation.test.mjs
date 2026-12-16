@@ -17,7 +17,7 @@ const setup = (withData) => {
   }
   return home;
 };
-const run = (home, input) => spawnSync(process.execPath, [fileURLToPath(new URL('./log-delegation.mjs', import.meta.url))],
+const run = (home, input, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./log-delegation.mjs', import.meta.url)), ...args],
   { env: { HOME: home }, input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
 const logged = (home) => readFileSync(join(home, '.cache/agent-router/delegations.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 const t3 = (model, extra = {}) => ({ session_id: 'abcdef123456', tool_name: 'mcp__t3-code__delegate_task',
@@ -35,6 +35,15 @@ test('logs the target, the advice at the time, and whether it followed', () => {
   assert.equal(b.matched, true);
   assert.deepEqual([c.tool, c.model, c.matched], ['Agent', 'sonnet', false]); // sonnet is neither advised model
   assert.doesNotMatch(readFileSync(join(home, '.cache/agent-router/delegations.jsonl'), 'utf8'), /SECRET/);
+});
+
+test('codex host: logs host codex and judges against the codex pick', () => {
+  const home = setup(true); // Claude 1.0, Codex 1.2
+  run(home, t3('gpt-6-luna'), '--host=codex');
+  run(home, t3('claude-haiku-5-5'), '--host=codex'); // on Codex the smallest stays on luna, so this is not advised
+  const [a, b] = logged(home);
+  assert.deepEqual([a.host, a.matched, a.advised.small, a.advised.smallest], ['codex', true, 'gpt-6-luna', 'gpt-6-luna']);
+  assert.equal(b.matched, false);
 });
 
 test('no usage data: logs the delegation with advised null', () => {

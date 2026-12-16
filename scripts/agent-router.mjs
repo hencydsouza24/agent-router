@@ -47,7 +47,8 @@ export function pick(claude, codex, host = 'claude') {
   };
 }
 
-export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
+// `brief` leaves out the text that never changes, for later prompts in a session.
+export function advise(claudeCache, codexCache, nowMs, host = 'claude', brief = false) {
   const [claude, codex] = scores(claudeCache, codexCache, nowMs);
   if (claude === null || codex === null) return null;
   const age = [['Claude', claudeCache], ['Codex', codexCache]]
@@ -70,8 +71,9 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
     ? `${claude > codex ? 'Claude' : 'Codex'} has more spare`
     : `Claude and Codex are within 0.1, so work stays on ${asker}`;
   const why = `Why ${small}: ${lead}. Tightest windows: ${limit('Claude', claudeCache)}; ${limit('Codex', codexCache)}. `;
-  const line = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}${age}. `
-    + `Delegate small work to ${small}, smallest to ${smallest}. ${why}Advisory. `
+  const head = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}${age}. `
+    + `Delegate small work to ${small}, smallest to ${smallest}. ${why}`;
+  const line = `${head}Advisory. `
     + 'Small: review of a real diff, multi-step live check. Smallest: one-file mechanical fix, narrow lookup, short review. '
     + 'A provider or model the user names, or a task-specific rule (e.g. security audits on Codex), wins over this line; '
     + 'this line wins over general defaults. '
@@ -81,6 +83,7 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
   const target = (model) => JSON.stringify(model.startsWith('gpt-')
     ? { providerInstanceId: 'codex', model, options: { reasoningEffort: 'medium' } }
     : { providerInstanceId: 'claudeAgent', model });
+  if (brief) return `${head}Targets: small ${target(small)}, smallest ${target(smallest)}.`;
   const t3 = `${line} In T3, delegate with mcp__t3-code__delegate_task, whichever the provider `
     + '(pass title and role; isolation "worktree" for parallel code edits; leave mode unset). '
     + `Targets: small ${target(small)}, smallest ${target(smallest)}. `
@@ -93,6 +96,21 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude') {
     ? `claude -p --model ${other} --permission-mode acceptEdits "<task>" </dev/null`
     : `codex exec -m ${other} -c model_reasoning_effort=medium -s workspace-write -C <dir> "<task>" </dev/null`;
   return `${t3} Without delegate_task, run ${other} with: ${command}`;
+}
+
+const FULL_EVERY = 20;
+
+// What to print for this prompt. `seen` is what was last printed in this session: { sig, n } (undefined at the first).
+// Full text on the first prompt and every 20th (it may have been compacted away), a short update when the pick
+// changes, nothing otherwise.
+export function plan(claudeCache, codexCache, nowMs, host, seen) {
+  const [claude, codex] = scores(claudeCache, codexCache, nowMs);
+  if (claude === null || codex === null) return { text: null, seen };
+  const sig = claude === 0 && codex === 0 ? 'avoid' : Object.values(pick(claude, codex, host)).join('|');
+  const n = seen ? seen.n + 1 : 0;
+  const text = n % FULL_EVERY === 0 ? advise(claudeCache, codexCache, nowMs, host)
+    : sig !== seen.sig ? advise(claudeCache, codexCache, nowMs, host, true) : null;
+  return { text, seen: { sig, n } };
 }
 
 // T3 replaces good numbers with none when its usage check fails, so keep the last reading that had some.
@@ -112,9 +130,30 @@ export function readUsage(name) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const line = advise(readUsage('claudeAgent.json'), readUsage('codex.json'), Date.now(),
-      process.argv.includes('--host=codex') ? 'codex' : 'claude');
-    if (line) console.log(line);
+    const host = process.argv.includes('--host=codex') ? 'codex' : 'claude';
+    const caches = [readUsage('claudeAgent.json'), readUsage('codex.json')];
+    let id = '';
+    try { id = process.stdin.isTTY ? '' : JSON.parse(readFileSync(0, 'utf8')).session_id ?? ''; } catch { /* no input */ }
+    if (!id) {
+      const line = advise(...caches, Date.now(), host);
+      if (line) console.log(line);
+    } else {
+      // State is per session, so a second session starts with the full text. Entries expire after a day.
+      const file = join(homedir(), '.cache/agent-router/sessions.json');
+      let state = {};
+      try { state = JSON.parse(readFileSync(file, 'utf8')); } catch { /* first run */ }
+      const key = `${host}:${id}`;
+      const { text, seen } = plan(...caches, Date.now(), host, state[key]);
+      if (text) console.log(text);
+      if (seen) {
+        state[key] = { ...seen, at: Date.now() };
+        for (const k of Object.keys(state)) if (Date.now() - state[k].at > 86400000) delete state[k];
+        try {
+          mkdirSync(join(homedir(), '.cache/agent-router'), { recursive: true });
+          writeFileSync(file, JSON.stringify(state));
+        } catch { /* not writable: the next prompt prints the full text again */ }
+      }
+    }
   } catch {
     // A hook must never break the prompt: no data means no advice.
   }

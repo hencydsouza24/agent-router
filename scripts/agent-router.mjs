@@ -51,15 +51,11 @@ export const scores = (claudeCache, codexCache, nowMs) => [claudeCache, codexCac
   return nowMs - Date.parse(limits?.checkedAt) <= STALE_MS ? score(limits, nowMs) : null;
 });
 
-// A tie keeps work with the provider that is asking.
+// Both tiers go to whichever provider has more spare. An exact tie stays with the provider that is asking.
 export function pick(claude, codex, host = 'claude') {
-  const inCodex = host === 'codex';
-  return {
-    small: (inCodex ? claude - codex <= 0.1 : codex - claude > 0.1) ? 'gpt-6-luna' : 'claude-sonnet-5-5',
-    smallest: inCodex
-      ? (codex === 0 ? 'claude-haiku-5-5' : 'gpt-6-luna')
-      : (claude === 0 ? 'gpt-6-luna' : 'claude-haiku-5-5'),
-  };
+  return (host === 'codex' ? codex >= claude : codex > claude)
+    ? { small: 'gpt-6-luna', smallest: 'gpt-6-luna' }
+    : { small: 'claude-sonnet-5-5', smallest: 'claude-haiku-5-5' };
 }
 
 // `brief` leaves out the text that never changes, for later prompts in a session.
@@ -82,9 +78,9 @@ export function advise(claudeCache, codexCache, nowMs, host = 'claude', brief = 
     return `${name} ${t.name} ${t.left < 10 ? 'under 10% left' : `${Math.round(t.left)}% left, ${Math.round(t.timeLeft * 100)}% of it to go`}`;
   };
   const asker = inCodex ? 'Codex' : 'Claude';
-  const lead = Math.abs(claude - codex) > 0.1
+  const lead = claude !== codex
     ? `${claude > codex ? 'Claude' : 'Codex'} has more spare`
-    : `Claude and Codex are within 0.1, so work stays on ${asker}`;
+    : `Claude and Codex are level, so work stays on ${asker}`;
   const why = `Why ${small}: ${lead}. Tightest windows: ${limit('Claude', claudeCache)}; ${limit('Codex', codexCache)}. `;
   const head = `Usage headroom (higher = more spare): Claude ${claude.toFixed(2)}, Codex ${codex.toFixed(2)}${age}. `
     + `Delegate small work to ${small}, smallest to ${smallest}. ${why}`;

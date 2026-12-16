@@ -26,13 +26,13 @@ const t3 = (model, extra = {}) => ({ session_id: 'abcdef123456', tool_name: 'mcp
 test('logs the target, the advice at the time, and whether it followed', () => {
   const home = setup(true);
   assert.equal(run(home, t3('gpt-6-luna')).status, 0);
-  assert.equal(run(home, t3('claude-haiku-5-5')).status, 0); // advised smallest is haiku
+  assert.equal(run(home, t3('claude-haiku-5-5')).status, 0); // Codex leads, so both tiers are luna
   assert.equal(run(home, { session_id: 'x', tool_name: 'Agent', tool_input: { model: 'sonnet', subagent_type: 'general-purpose' } }).status, 0);
   const [a, b, c] = logged(home);
   assert.deepEqual([a.tool, a.provider, a.model, a.session], ['delegate_task', 'codex', 'gpt-6-luna', 'abcdef12']);
-  assert.deepEqual(a.advised, { claude: 1, codex: 1.2, small: 'gpt-6-luna', smallest: 'claude-haiku-5-5' });
+  assert.deepEqual(a.advised, { claude: 1, codex: 1.2, small: 'gpt-6-luna', smallest: 'gpt-6-luna' });
   assert.equal(a.matched, true);
-  assert.equal(b.matched, true);
+  assert.equal(b.matched, false);
   assert.deepEqual([c.tool, c.model, c.matched], ['Agent', 'sonnet', false]); // sonnet is neither advised model
   assert.doesNotMatch(readFileSync(join(home, '.cache/agent-router/delegations.jsonl'), 'utf8'), /SECRET/);
 });

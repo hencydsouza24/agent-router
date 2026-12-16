@@ -30,8 +30,8 @@ test('luna goes to a T3 child thread, codex exec only as fallback', () => {
   assert.match(line, /codex exec -m gpt-6-luna -c model_reasoning_effort=medium -s workspace-write -C <dir> "<task>" <\/dev\/null/);
   assert.doesNotMatch(advise(cache(40), cache(50), NOW), /codex exec/);
 });
-test('codex host: luna is native unless Claude leads', () => {
-  const own = advise(cache(46), cache(50), NOW, 'codex');
+test('codex host: luna is native unless Claude has more spare', () => {
+  const own = advise(cache(50), cache(50), NOW, 'codex');
   assert.match(own, /small work to gpt-6-luna, smallest to gpt-6-luna/);
   assert.doesNotMatch(own, /claude -p/);
   const lead = advise(cache(40), cache(50), NOW, 'codex');
@@ -50,7 +50,13 @@ test('in T3 every delegation is a child thread, same provider included', () => {
   }
   assert.match(advise(cache(40), cache(50), NOW), /small \{"providerInstanceId":"claudeAgent","model":"claude-sonnet-5-5"\}, smallest \{"providerInstanceId":"claudeAgent","model":"claude-haiku-5-5"\}/);
 });
-test('near tie goes to sonnet', () => assert.match(advise(cache(50), cache(46), NOW), /small work to claude-sonnet-5-5/));
+test('whoever has more spare takes both tiers, however small the lead', () => {
+  for (const host of ['claude', 'codex']) {
+    assert.match(advise(cache(50), cache(49), NOW, host), /small work to gpt-6-luna, smallest to gpt-6-luna/);
+    assert.match(advise(cache(49), cache(50), NOW, host), /small work to claude-sonnet-5-5, smallest to claude-haiku-5-5/);
+  }
+  assert.match(advise(cache(50), cache(50), NOW), /small work to claude-sonnet-5-5, smallest to claude-haiku-5-5/);
+});
 test('claude out: smallest to luna', () => assert.match(advise(cache(95), cache(40), NOW), /smallest to gpt-6-luna/));
 test('both out', () => assert.match(advise(cache(95), cache(95), NOW), /both under 10%/));
 test('silent once data is over 5 hours old', () => assert.equal(advise(cache(50), cache(40), NOW + 301 * 60000), null));
@@ -77,23 +83,23 @@ test('line carries tier definitions, precedence and codex effort', () => {
 test('the line says why: who has more spare and each tightest window', () => {
   const lead = advise(cache(50), cache(40), NOW);
   assert.match(lead, /Why gpt-6-luna: Codex has more spare\. Tightest windows: Claude 5-hour 50% left, 50% of it to go; Codex 5-hour 60% left, 50% of it to go\./);
-  assert.match(advise(cache(50), cache(46), NOW), /Why claude-sonnet-5-5: Claude and Codex are within 0\.1, so work stays on Claude\./);
-  assert.match(advise(cache(50), cache(46), NOW, 'codex'), /within 0\.1, so work stays on Codex\./);
+  assert.match(advise(cache(50), cache(50), NOW), /Why claude-sonnet-5-5: Claude and Codex are level, so work stays on Claude\./);
+  assert.match(advise(cache(50), cache(50), NOW, 'codex'), /Why gpt-6-luna: Claude and Codex are level, so work stays on Codex\./);
   const weekly = { usageLimits: limits(win('seven_day', 20, 5040, 10080)) };
   assert.match(advise(weekly, cache(95), NOW), /Claude weekly 80% left, 50% of it to go; Codex 5-hour under 10% left\./);
 });
 test('plan: full text first, then silence, a short update on change, full again every 20th', () => {
   const FULL = /Small: review of a real diff/;
   let seen;
-  let r = plan(cache(50), cache(46), NOW, 'claude', seen);
+  let r = plan(cache(50), cache(50), NOW, 'claude', seen);
   assert.match(r.text, FULL);
   seen = r.seen;
   for (let n = 1; n < 20; n++) {
-    r = plan(cache(50), cache(46), NOW, 'claude', seen); // same pick: sonnet / haiku
+    r = plan(cache(50), cache(50), NOW, 'claude', seen); // same pick: sonnet / haiku
     assert.equal(r.text, null, `prompt ${n}`);
     seen = r.seen;
   }
-  r = plan(cache(50), cache(46), NOW, 'claude', seen);
+  r = plan(cache(50), cache(50), NOW, 'claude', seen);
   assert.match(r.text, FULL); // the 20th after the first
   seen = r.seen;
   r = plan(cache(50), cache(40), NOW, 'claude', seen); // Codex pulls ahead: luna

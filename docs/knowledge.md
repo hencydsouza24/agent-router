@@ -21,8 +21,8 @@ The line also gives the reason ("Why ..."): who leads, and each provider's tight
 Provider score = its worse window (5-hour or weekly). Under 10% left = 0. Reset window = 1.
 Pace is measured at `usageLimits.checkedAt`, not now: otherwise an unrefreshed reading climbs as the clock moves
 (seen 1.23 → 1.66 over 4 hours). Only "has it reset" uses the current time.
-Model-scoped weekly windows are ignored. Luna wins small work only if Codex leads by more than 0.1.
-Smallest work stays on Haiku unless Claude scores 0.
+Model-scoped weekly windows are ignored. The higher score takes both tiers (Sonnet/Haiku or Luna), however small the
+lead; an exact tie stays with the asking provider. No bias on purpose: the goal is that neither plan runs out first.
 
 ## Data source
 
@@ -54,7 +54,7 @@ Fallback: `codex exec -m gpt-6-luna -c model_reasoning_effort=medium -s workspac
 
 ## Codex host
 
-`--host=codex` mirrors the pick: ties stay on Luna, smallest is Luna unless Codex scores 0, Claude work goes
+`--host=codex` uses the same pick (only an exact tie differs: it stays on Luna), Claude work goes
 through `delegate_task` (`claudeAgent`) or `claude -p`. Every line tells delegated children not to re-delegate,
 to avoid the two providers bouncing work.
 
@@ -100,7 +100,6 @@ These sessions use real quota.
   still never changes, remove it.
 
 - Claude followed the advice in single trial runs; that is not proof it always will.
-- A typo fix is treated as "smallest" and goes to Haiku even when Codex is ahead.
 
 ## Open
 

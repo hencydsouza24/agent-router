@@ -1,7 +1,8 @@
 # agent-router
 
 Claude Code and Codex plugin (this repo is also the marketplace for both). On each prompt it advises whether Claude or
-Codex should take small tasks, so neither subscription runs out early. **Advisory only.**
+Codex should take small tasks, so neither subscription runs out early. The prompt line is advice; a `PreToolUse` hook
+**denies** delegations to a provider that trails the other by 0.25+ headroom (escape: `router-override: <reason>`).
 
 ## Layout
 

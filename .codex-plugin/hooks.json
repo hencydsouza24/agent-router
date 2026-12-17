@@ -13,7 +13,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": ".*delegate_task",
+        "matcher": ".*(delegate_task|t3_thread_send)",
         "hooks": [
           {
             "type": "command",

@@ -108,3 +108,12 @@ These sessions use real quota.
 - A window with missing or zero `windowDurationMins` is skipped, so the score can look too good.
 - When both scores are under 1.00 there is no "over pace" warning (offered, not requested).
 - It only steers delegated work; orchestration spend on Claude is not moved.
+
+## Blocking (0.10.0)
+
+- Why: with advice alone, 30 of 50 delegations made while Luna was advised still went to Sonnet, and Claude hit 90% used.
+- `log-delegation.mjs` denies when `other - target >= 0.25`. Fails open on any error or missing data.
+- `t3_thread_send` carries only a thread id; the model is read from `~/.t3/userdata/statev2.sqlite`
+  (`orchestration_v2_projection_threads.payload_json.modelSelection`), read-only via `node:sqlite`. Only Sonnet, Haiku and Luna
+  threads are blocked, so child-to-orchestrator reports to Opus keep working.
+- Not covered: a thread's own turns (an Opus orchestrator), scheduled tasks, `codex exec` run through Bash.

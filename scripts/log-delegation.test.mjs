@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 const reading = (used) => JSON.stringify({ usageLimits: { checkedAt: new Date().toISOString(),
   windows: [{ id: 'primary', usedPercent: used, windowDurationMins: 300, resetsAt: new Date(Date.now() + 150 * 60000).toISOString() }] } });
@@ -60,3 +61,57 @@ test('other tools and bad input: exit 0, nothing logged', () => {
   assert.equal(run(home, 'not json').status, 0);
   assert.equal(existsSync(join(home, '.cache/agent-router/delegations.jsonl')), false);
 });
+
+// Claude 0.40, Codex 1.60: Claude is well behind. Swapped, Codex is.
+const behind = (who) => {
+  const home = setup(false);
+  const [c, x] = who === 'claude' ? [80, 20] : [20, 80];
+  writeFileSync(join(home, '.t3/caches/claudeAgent.json'), reading(c));
+  writeFileSync(join(home, '.t3/caches/codex.json'), reading(x));
+  mkdirSync(join(home, '.t3/userdata'));
+  const db = new DatabaseSync(join(home, '.t3/userdata/statev2.sqlite'));
+  db.exec('create table orchestration_v2_projection_threads (thread_id text primary key, payload_json text)');
+  const add = db.prepare('insert into orchestration_v2_projection_threads values (?, ?)');
+  for (const [id, instanceId, model] of [['sonnet', 'claudeAgent', 'claude-sonnet-5-5'], ['opus', 'claudeAgent', 'claude-opus-5-5'], ['luna', 'codex', 'gpt-6-luna']]) {
+    add.run(id, JSON.stringify({ modelSelection: { instanceId, model } }));
+  }
+  db.close();
+  return home;
+};
+const denied = (home, tool_name, tool_input) => {
+  const r = run(home, { session_id: 's', tool_name, tool_input });
+  assert.equal(r.status, 0);
+  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
+};
+const DT = 'mcp__t3-code__delegate_task', SEND = 'mcp__t3-code__t3_thread_send';
+const to = (model, task = 'x') => ({ task, target: { providerInstanceId: model.startsWith('gpt') ? 'codex' : 'claudeAgent', model } });
+
+test('claude well behind: a sonnet delegation is denied, with what to use instead', () => {
+  const home = behind('claude');
+  const out = denied(home, DT, to('claude-sonnet-5-5'));
+  assert.equal(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /Claude 0\.40, Codex 1\.60.*gpt-6-luna.*router-override:/);
+  assert.equal(logged(home)[0].blocked, true);
+  assert.equal(denied(home, DT, to('gpt-6-luna')), null);
+});
+test('codex well behind: the mirror image', () => {
+  const home = behind('codex');
+  assert.match(denied(home, DT, to('gpt-6-luna')).permissionDecisionReason, /claude-sonnet-5-5/);
+  assert.equal(denied(home, DT, to('claude-sonnet-5-5')), null);
+});
+test('a small gap is advice only', () => assert.equal(denied(setup(true), DT, to('claude-sonnet-5-5')), null));
+test('router-override lets it through', () => assert.equal(denied(behind('claude'), DT, to('claude-sonnet-5-5', 'router-override: browser run. check the page')), null));
+test('generic subagents are denied, specialised ones are not', () => {
+  const home = behind('claude');
+  assert.ok(denied(home, 'Agent', { prompt: 'x', subagent_type: 'general-purpose' }));
+  assert.ok(denied(home, 'Agent', { prompt: 'x' }));
+  assert.equal(denied(home, 'Agent', { prompt: 'x', subagent_type: 'codex:codex-rescue' }), null);
+  assert.equal(denied(home, 'Agent', { prompt: 'x', subagent_type: 'web-fetch' }), null);
+});
+test('messages: denied to a sonnet worker, allowed to opus, luna and unknown threads', () => {
+  const home = behind('claude');
+  assert.match(denied(home, SEND, { threadId: 'sonnet', message: 'next ticket' }).permissionDecisionReason, /t3_thread_configure/);
+  for (const threadId of ['opus', 'luna', 'missing']) assert.equal(denied(home, SEND, { threadId, message: 'hi' }), null);
+  assert.equal(logged(home).length, 1); // only the blocked message is logged
+});
+test('no usage data: nothing is denied', () => assert.equal(denied(setup(false), DT, to('claude-sonnet-5-5')), null));

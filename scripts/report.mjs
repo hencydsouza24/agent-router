@@ -82,8 +82,9 @@ try {
   const rows = readFileSync(join(STATE_DIR, 'delegations.jsonl'), 'utf8').split('\n')
     .map((l) => { try { return JSON.parse(l); } catch { return null; } })
     .filter((r) => r && Date.parse(r.at) >= since);
-  const withAdvice = rows.filter((r) => r.advised);
-  logLine = [`Logged delegations: ${rows.length} (followed ${withAdvice.filter((r) => r.matched).length} of ${withAdvice.length} with advice, ${rows.length - withAdvice.length} with no advice)`];
+  const made = rows.filter((r) => !r.blocked);
+  const withAdvice = made.filter((r) => r.advised);
+  logLine = [`Logged delegations: ${made.length} (followed ${withAdvice.filter((r) => r.matched).length} of ${withAdvice.length} with advice, ${made.length - withAdvice.length} with no advice); blocked: ${rows.length - made.length}`];
 } catch {
   // No log yet.
 }

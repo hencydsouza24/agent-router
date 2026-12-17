@@ -13,7 +13,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__t3-code__delegate_task|Agent",
+        "matcher": "mcp__t3-code__delegate_task|mcp__t3-code__t3_thread_send|Agent",
         "hooks": [
           {
             "type": "command",

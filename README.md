@@ -1,12 +1,12 @@
 # agent-router
 
-Suggests whether Claude or Codex should take small tasks, based on T3 usage. Advisory only, never blocks.
+Suggests whether Claude or Codex should take small tasks, based on T3 usage. Advice by default; when one plan trails the other by 0.25+ headroom, delegations to it are blocked.
 
 Each prompt gets one line with both headroom scores and which model to delegate to. If T3's usage check fails, the last good reading is used (saved in `~/.cache/agent-router/`). Silent if there is no reading under 5 hours old (age is shown past 30 minutes).
 
 Luna work runs as a T3 child thread (`delegate_task`); outside T3 it falls back to `codex exec`.
 
-It steers new delegations only. Work already owned by a running peer thread stays with that thread.
+Blocked: `delegate_task`, generic `Agent` subagents, and `t3_thread_send` to Sonnet, Haiku or Luna threads. The agent is told what to use instead. Never blocked: messages to Opus threads, specialised agent types, anything containing `router-override: <reason>`, or anything while usage data is missing. It cannot stop a thread's own usage.
 
 The full text is printed once per session; later prompts print nothing unless the pick changes.
 
